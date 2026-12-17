@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B1626">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Slide camera</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+/* Slide, slice one. Layout: the camera is the whole screen; tags float on it;
+   one line of status and one control sit at the bottom edge. Single cold theme. */
+:root {
+  --ink: #0B1626;        /* deep cold navy: start screen, text on tags */
+  --ice: #EAF3FB;        /* tag fill, primary text on ink */
+  --mist: #9FB4C9;       /* secondary text */
+  --glacier: #8CC7FF;    /* things */
+  --flare: #FF6FA8;      /* people */
+  --font: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--ink);
+  color: var(--ice);
+  font-family: var(--font);
+  font-size: 17px;
+  line-height: 1.35;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+button { font: inherit; color: inherit; }
+button:focus-visible { outline: 3px solid var(--glacier); outline-offset: 3px; }
+
+/* ---------- camera stage ---------- */
+#stage { position: fixed; inset: 0; background: #000; overflow: hidden; }
+#cam { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#cam.mirror { transform: scaleX(-1); }
+#tags { position: absolute; inset: 0; pointer-events: none; }
+
+.tag {
+  position: absolute; left: 0; top: 0;
+  --c: var(--glacier);
+  opacity: 0;
+  transition: opacity .25s ease;
+  will-change: transform, width, height;
+}
+.tag.person { --c: var(--flare); }
+.tag.on { opacity: 1; }
+/* four corner brackets, drawn as one element with gradients */
+.tag .frame {
+  position: absolute; inset: 0;
+  --t: 3px; --l: 18px;
+  background:
+    linear-gradient(var(--c), var(--c)) left top / var(--l) var(--t),
+    linear-gradient(var(--c), var(--c)) left top / var(--t) var(--l),
+    linear-gradient(var(--c), var(--c)) right top / var(--l) var(--t),
+    linear-gradient(var(--c), var(--c)) right top / var(--t) var(--l),
+    linear-gradient(var(--c), var(--c)) left bottom / var(--l) var(--t),
+    linear-gradient(var(--c), var(--c)) left bottom / var(--t) var(--l),
+    linear-gradient(var(--c), var(--c)) right bottom / var(--l) var(--t),
+    linear-gradient(var(--c), var(--c)) right bottom / var(--t) var(--l);
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 1px 2px rgba(4, 12, 24, .55));
+}
+.tag .name {
+  position: absolute; left: -3px; bottom: calc(100% + 6px);
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 5px 11px 6px 9px;
+  background: var(--ice); color: var(--ink);
+  border-radius: 999px 999px 999px 4px;
+  font-weight: 600; font-size: 15px; line-height: 1; white-space: nowrap;
+  box-shadow: 0 2px 10px rgba(4, 12, 24, .35);
+}
+.tag .name::before {
+  content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--c);
+}
+.tag.low .name { bottom: auto; top: 8px; left: 8px; border-radius: 999px; }
+
+/* ---------- chrome over the camera ---------- */
+.mark {
+  position: absolute; right: 16px; top: calc(14px + env(safe-area-inset-top));
+  font-weight: 800; font-size: 22px; letter-spacing: -.02em;
+  text-shadow: 0 1px 8px rgba(4, 12, 24, .6);
+}
+.bar {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 40px 16px calc(16px + env(safe-area-inset-bottom));
+  background: linear-gradient(to top, rgba(11, 22, 38, .78), rgba(11, 22, 38, 0));
+}
+#status { font-size: 16px; font-weight: 600; text-shadow: 0 1px 6px rgba(4, 12, 24, .7); }
+.ctl {
+  flex: none; min-height: 44px; padding: 0 18px;
+  border: 1.5px solid rgba(234, 243, 251, .7); border-radius: 999px;
+  background: rgba(11, 22, 38, .45); font-weight: 600; font-size: 15px;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.ctl:active { background: rgba(234, 243, 251, .22); }
+
+/* ---------- start screen ---------- */
+#start {
+  position: fixed; inset: 0; z-index: 2;
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 18px;
+  padding: 24px 24px calc(36px + env(safe-area-inset-bottom));
+  background:
+    radial-gradient(120% 70% at 85% 0%, #1B3A63 0%, rgba(27, 58, 99, 0) 60%),
+    var(--ink);
+}
+#start h1 {
+  margin: 0; font-weight: 800; letter-spacing: -.045em; line-height: .86;
+  font-size: clamp(88px, 31vw, 190px);
+}
+#start p { margin: 0; max-width: 30ch; color: var(--mist); font-size: 18px; }
+#start p.err { color: var(--ice); font-weight: 600; }
+#open {
+  align-self: flex-start; min-height: 54px; padding: 0 28px;
+  border: 0; border-radius: 999px;
+  background: var(--ice); color: var(--ink); font-weight: 800; font-size: 18px;
+}
+#open:active { background: var(--glacier); }
+#open[disabled] { opacity: .6; }
+/* a quiet preview of what tags look like, top of the start screen */
+.demo { position: absolute; inset: 0 0 46% 0; pointer-events: none; }
+.demo .tag { opacity: 1; }
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { .tag { transition: none; } }
+</style>
+</head>
+<body>
+
+<div id="stage" hidden>
+  <video id="cam" playsinline muted autoplay></video>
+  <div id="tags" aria-hidden="true"></div>
+  <div class="mark">Slide</div>
+  <div class="bar">
+    <div id="status" role="status" aria-live="polite">Getting tags ready</div>
+    <button class="ctl" id="flip" type="button">Flip camera</button>
+  </div>
+</div>
+
+<main id="start">
+  <div class="demo" aria-hidden="true">
+    <div class="tag person" style="transform:translate(11vw,13vh);width:34vw;height:25vh"><div class="frame"></div><div class="name">someone</div></div>
+    <div class="tag" style="transform:translate(57vw,27vh);width:27vw;height:13vh"><div class="frame"></div><div class="name">a skateboard</div></div>
+  </div>
+  <h1>Slide</h1>
+  <p id="blurb">Point your phone at the world. Slide tags the people and things it sees.</p>
+  <button id="open" type="button">Open camera</button>
+</main>
+
+<script type="module">
+const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+const MODEL = "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite";
+
+const $ = (id) => document.getElementById(id);
+const stage = $("stage"), cam = $("cam"), tagsEl = $("tags"), statusEl = $("status");
+const startEl = $("start"), blurb = $("blurb"), openBtn = $("open"), flipBtn = $("flip");
+
+let detector = null, detectorFailed = false;
+let facing = "environment", stream = null, running = false;
+const tracks = [];
+
+/* ---------- tags model: load early so it's warm by the time the camera opens ---------- */
+const detectorReady = (async () => {
+  const { FilesetResolver, ObjectDetector } = await import(MP + "/vision_bundle.mjs");
+  const files = await FilesetResolver.forVisionTasks(MP + "/wasm");
+  const make = (delegate) => ObjectDetector.createFromOptions(files, {
+    baseOptions: { modelAssetPath: MODEL, delegate },
+    runningMode: "VIDEO", scoreThreshold: 0.4, maxResults: 8,
+  });
+  try { detector = await make("GPU"); }
+  catch { detector = await make("CPU"); }
+})().catch((e) => { detectorFailed = true; console.error("tags failed to load", e); });
+
+/* ---------- camera ---------- */
+async function openCamera() {
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  stream = await navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+  });
+  const actual = stream.getVideoTracks()[0].getSettings().facingMode;
+  cam.classList.toggle("mirror", (actual || facing) === "user");
+  cam.srcObject = stream;
+  await cam.play();
+}
+
+function cameraError(e) {
+  const n = e && e.name;
+  if (!navigator.mediaDevices || !window.isSecureContext)
+    return "This page needs to be opened over https to use the camera.";
+  if (n === "NotAllowedError" || n === "SecurityError")
+    return "Slide can't see the camera. Allow camera access for this site, then reload.";
+  if (n === "NotFoundError" || n === "OverconstrainedError")
+    return "No camera found on this device.";
+  if (n === "NotReadableError")
+    return "Another app is using the camera. Close it, then try again.";
+  return "The camera didn't start. Reload and try again.";
+}
+
+openBtn.addEventListener("click", async () => {
+  openBtn.disabled = true; openBtn.textContent = "Opening camera";
+  try {
+    stage.hidden = false;
+    await openCamera();
+    startEl.hidden = true;
+    running = true;
+    loop();
+    draw();
+  } catch (e) {
+    stage.hidden = true;
+    blurb.textContent = cameraError(e); blurb.classList.add("err");
+    openBtn.disabled = false; openBtn.textContent = "Try again";
+  }
+});
+
+flipBtn.addEventListener("click", async () => {
+  facing = facing === "environment" ? "user" : "environment";
+  flipBtn.disabled = true;
+  try { await openCamera(); clearTracks(); }
+  catch { facing = facing === "environment" ? "user" : "environment"; try { await openCamera(); } catch {} }
+  flipBtn.disabled = false;
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && running && cam.paused) cam.play().catch(() => {});
+});
+
+/* ---------- detection ---------- */
+const NO_ARTICLE = new Set(["scissors", "skis"]);
+function nameFor(label) {
+  if (label === "person") return "someone";
+  if (NO_ARTICLE.has(label)) return label;
+  return (/^[aeiou]/.test(label) ? "an " : "a ") + label;
+}
+
+/* video pixels -> screen pixels, matching object-fit: cover (and the selfie mirror) */
+function toScreen(bb) {
+  const W = stage.clientWidth, H = stage.clientHeight, vw = cam.videoWidth, vh = cam.videoHeight;
+  const s = Math.max(W / vw, H / vh), dx = (W - vw * s) / 2, dy = (H - vh * s) / 2;
+  let x = bb.originX * s + dx, y = bb.originY * s + dy, w = bb.width * s, h = bb.height * s;
+  if (cam.classList.contains("mirror")) x = W - (x + w);
+  const M = 10;   /* keep brackets off the screen edge */
+  const x2 = Math.min(W - M, x + w), y2 = Math.min(H - M, y + h);
+  x = Math.max(M, x); y = Math.max(M, y);
+  return { x, y, w: Math.max(0, x2 - x), h: Math.max(0, y2 - y) };
+}
+function iou(a, b) {
+  const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+  const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  const i = ix * iy;
+  return i / (a.w * a.h + b.w * b.h - i || 1);
+}
+
+function update(dets, now) {
+  const free = new Set(tracks);
+  for (const d of dets) {
+    const c = d.categories[0];
+    if (!c || !d.boundingBox) continue;
+    const r = toScreen(d.boundingBox);
+    if (r.w < 24 || r.h < 24) continue;
+    let best = null, bestScore = 0.15;
+    for (const t of free) {
+      if (t.label !== c.categoryName) continue;
+      const s = iou(t.target, r);
+      if (s > bestScore) { best = t; bestScore = s; }
+    }
+    if (best) { free.delete(best); best.target = r; best.seen = now; }
+    else tracks.push(makeTrack(c.categoryName, r, now));
+  }
+}
+
+function makeTrack(label, r, now) {
+  const el = document.createElement("div");
+  el.className = "tag" + (label === "person" ? " person" : "");
+  const frame = document.createElement("div"); frame.className = "frame";
+  const name = document.createElement("div"); name.className = "name"; name.textContent = nameFor(label);
+  el.append(frame, name);
+  tagsEl.append(el);
+  return { label, el, target: r, cur: { ...r }, seen: now, born: now };
+}
+function clearTracks() { for (const t of tracks) t.el.remove(); tracks.length = 0; }
+
+let lastRun = 0, lastTime = -1, pace = 100;   /* pace: typical ms between detections on this device */
+function loop() {
+  if (!running) return;
+  const now = performance.now();
+  if (detector && cam.readyState >= 2 && cam.videoWidth && now - lastRun > 70 && cam.currentTime !== lastTime) {
+    if (lastRun) pace += (Math.min(now - lastRun, 2000) - pace) * 0.2;
+    lastRun = now; lastTime = cam.currentTime;
+    try { update(detector.detectForVideo(cam, now).detections, now); }
+    catch (e) { console.error(e); }
+  }
+  (cam.requestVideoFrameCallback ? cam.requestVideoFrameCallback.bind(cam) : requestAnimationFrame)(loop);
+}
+
+/* ---------- drawing: tags glide toward where the thing is now ---------- */
+let lastStatus = "";
+function draw() {
+  if (!running) return;
+  const now = performance.now();
+  let people = 0, things = 0;
+  for (let i = tracks.length - 1; i >= 0; i--) {
+    const t = tracks[i], age = now - t.seen;
+    if (age > Math.max(1100, pace * 4)) { t.el.remove(); tracks.splice(i, 1); continue; }
+    for (const k of ["x", "y", "w", "h"]) t.cur[k] += (t.target[k] - t.cur[k]) * 0.28;
+    t.el.style.transform = `translate(${t.cur.x.toFixed(1)}px,${t.cur.y.toFixed(1)}px)`;
+    t.el.style.width = t.cur.w.toFixed(1) + "px";
+    t.el.style.height = t.cur.h.toFixed(1) + "px";
+    const shown = age < Math.max(500, pace * 2.5) && now - t.born > 120;   /* ignore one-frame flickers */
+    t.el.classList.toggle("on", shown);
+    t.el.classList.toggle("low", t.cur.y < 84);       /* no room above: label goes inside */
+    if (shown) t.label === "person" ? people++ : things++;
+  }
+  const parts = [];
+  if (people) parts.push(people === 1 ? "1 person" : people + " people");
+  if (things) parts.push(things === 1 ? "1 thing" : things + " things");
+  const s = detectorFailed ? "Tags couldn't load. Check your connection and reload."
+    : !detector ? "Getting tags ready"
+    : parts.length ? parts.join(" and ") + " in view" : "Looking around";
+  if (s !== lastStatus) { statusEl.textContent = s; lastStatus = s; }
+  requestAnimationFrame(draw);
+}
+</script>
+</body>
+</html>
